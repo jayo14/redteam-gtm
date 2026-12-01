@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { AlertTriangle, ArrowRight, Quote } from "lucide-react";
 import { CitationPill } from "@/components/citation-text";
 import { Badge } from "@/components/ui/badge";
@@ -39,11 +40,17 @@ export function StepAudit({
   onContinue: () => void;
 }) {
   const { stage1, stage2, index, diagnostics } = audit;
+  const [filter, setFilter] = useState<SignalCategory | "ALL">("ALL");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const grouped = SIGNAL_CATEGORIES.map((category) => ({
     category,
     items: stage1.signals.filter((signal) => signal.category === category),
   }));
+  const visibleGroups = grouped.filter(
+    (group) =>
+      group.items.length > 0 && (filter === "ALL" || group.category === filter),
+  );
 
   return (
     <div className="space-y-8">
@@ -139,13 +146,42 @@ export function StepAudit({
       ) : null}
 
       <section aria-labelledby="signals-heading" className="space-y-3">
-        <h3 id="signals-heading" className="label-eyebrow">
-          Classified evidence
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="signals-heading" className="label-eyebrow">
+            Classified evidence · {stage1.signals.length} signals
+          </h3>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(["ALL", ...SIGNAL_CATEGORIES] as const).map((value) => {
+              const count =
+                value === "ALL"
+                  ? stage1.signals.length
+                  : (grouped.find((group) => group.category === value)?.items
+                      .length ?? 0);
+              const active = filter === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setFilter(value)}
+                  aria-pressed={active}
+                  className={cn(
+                    "rounded-sm border px-2 py-1 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.08em] transition-colors",
+                    active
+                      ? "border-[color:var(--color-ink)] bg-[color:var(--color-ink)] text-[color:var(--color-paper)]"
+                      : "border-[color:var(--color-rule)] text-[color:var(--color-ink-soft)] hover:border-[color:var(--color-rule-strong)]",
+                  )}
+                >
+                  {value === "ALL" ? "All" : SIGNAL_LABELS[value]} {count}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <div className="grid gap-3 md:grid-cols-2">
-          {grouped
-            .filter((group) => group.items.length > 0)
-            .map((group) => (
+          {visibleGroups.map((group) => {
+            const isOpen = expanded[group.category] ?? false;
+            const shown = isOpen ? group.items : group.items.slice(0, 6);
+            return (
               <Card key={group.category}>
                 <CardHeader className="pb-2">
                   <CardTitle className="flex items-center justify-between text-base">
@@ -156,7 +192,7 @@ export function StepAudit({
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2.5">
-                  {group.items.slice(0, 6).map((signal) => (
+                  {shown.map((signal) => (
                     <div
                       key={signal.quoteId}
                       className="flex items-start gap-2 border-t border-[color:var(--color-rule)] pt-2 first:border-0 first:pt-0"
@@ -171,13 +207,25 @@ export function StepAudit({
                     </div>
                   ))}
                   {group.items.length > 6 ? (
-                    <p className="text-[11px] text-[color:var(--color-ink-faint)]">
-                      +{group.items.length - 6} more
-                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpanded((current) => ({
+                          ...current,
+                          [group.category]: !isOpen,
+                        }))
+                      }
+                      className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.08em] text-[color:var(--color-ink-faint)] underline underline-offset-2 transition-colors hover:text-[color:var(--color-accent)]"
+                    >
+                      {isOpen
+                        ? "Show fewer"
+                        : `Show all ${group.items.length}`}
+                    </button>
                   ) : null}
                 </CardContent>
               </Card>
-            ))}
+            );
+          })}
         </div>
       </section>
 
@@ -196,6 +244,20 @@ export function StepAudit({
                 <p className="mt-0.5 text-xs leading-relaxed text-[color:var(--color-ink-soft)]">
                   {tension.disconfirmingEvidence}
                 </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                  <span className="font-[family-name:var(--font-mono)] text-[9px] uppercase tracking-[0.08em] text-[color:var(--color-ink-faint)]">
+                    supports
+                  </span>
+                  {tension.supportingQuoteIds.map((id) => (
+                    <CitationPill key={id} id={id} onCite={onCite} />
+                  ))}
+                  <span className="ml-1.5 font-[family-name:var(--font-mono)] text-[9px] uppercase tracking-[0.08em] text-[color:var(--color-ink-faint)]">
+                    contradicts
+                  </span>
+                  {tension.contradictingQuoteIds.map((id) => (
+                    <CitationPill key={id} id={id} onCite={onCite} />
+                  ))}
+                </div>
               </div>
               <Quote size={13} className="mt-1 shrink-0 text-[color:var(--color-ink-faint)]" />
             </li>
