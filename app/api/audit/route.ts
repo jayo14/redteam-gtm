@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cacheKey, normalizeForHash, readServerCache, writeServerCache } from "@/lib/cache";
 import { indexDiscoveryNotes } from "@/lib/agent/stage0-index";
 import { runStage1 } from "@/lib/agent/stage1-extract";
 import { runStage2 } from "@/lib/agent/stage2-audit";
@@ -50,6 +51,31 @@ export async function POST(request: Request) {
   }
 
   const { thesis, notes } = parsed.data;
+  const key = await cacheKey("audit", thesis, normalizeForHash(notes));
+
+  // Best effort only: a warm lambda may still hold the previous run.
+  const cached = readServerCache<AuditResponse>(key);
+  if (cached) {
+    return NextResponse.json({
+      ...cached,
+      telemetry: {
+        ...cached.telemetry,
+        callsCount: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheHit: true,
+        stages: cached.telemetry.stages.map((stage) => ({
+          ...stage,
+          calls: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          latencyMs: 0,
+          cacheHit: true,
+        })),
+      },
+    });
+  }
+
   const { index, pii } = indexDiscoveryNotes(notes);
   const notes_: string[] = [];
   const stageTelemetry: StageTelemetry[] = [];
@@ -129,6 +155,9 @@ export async function POST(request: Request) {
     telemetry: aggregateTelemetry(stageTelemetry),
     diagnostics,
   };
+
+  // Only cache a fully grounded run; never cache a degraded one as if normal.
+  if (!response.telemetry.degraded) writeServerCache(key, response);
 
   return NextResponse.json(response);
 }

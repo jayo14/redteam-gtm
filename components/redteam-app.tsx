@@ -8,11 +8,44 @@ import {
   type HumanCheckpointDecision,
 } from "@/lib/schemas/decisions";
 import { CitationDrawer } from "@/components/citation-drawer";
+import { TelemetryHud } from "@/components/telemetry-hud";
+import {
+  cacheKey,
+  normalizeForHash,
+  readClientCache,
+  writeClientCache,
+} from "@/lib/cache";
+import type { RunTelemetry } from "@/lib/schemas/telemetry";
 import { StepAudit } from "@/components/steps/step-audit";
 import { StepBrief } from "@/components/steps/step-brief";
 import { StepCheckpoint } from "@/components/steps/step-checkpoint";
 import { StepInput } from "@/components/steps/step-input";
 import { StepperRail, type StepId } from "@/components/stepper-rail";
+
+/**
+ * Replays a cached response as a genuine 0-token run: no calls, no tokens,
+ * cache flagged. Faking the numbers would be the opposite of the point.
+ */
+function markCached<T extends { telemetry: RunTelemetry }>(payload: T): T {
+  return {
+    ...payload,
+    telemetry: {
+      ...payload.telemetry,
+      callsCount: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheHit: true,
+      stages: payload.telemetry.stages.map((stage) => ({
+        ...stage,
+        calls: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        latencyMs: 0,
+        cacheHit: true,
+      })),
+    },
+  };
+}
 
 /**
  * The whole product is one page and one state machine. A judge can never land
@@ -34,6 +67,7 @@ export function RedteamApp() {
   const [activeQuoteId, setActiveQuoteId] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
+  const [telemetry, setTelemetry] = useState<RunTelemetry | null>(null);
 
   const decisionList = useMemo(
     () => Object.values(decisions),
@@ -70,8 +104,21 @@ export function RedteamApp() {
     setError(null);
     setBrief(null);
     setDecisions({});
+    setTelemetry(null);
     setStartedAt(Date.now());
     setFinishedAt(null);
+
+    const key = await cacheKey("audit", thesis, normalizeForHash(notes));
+    const cached = readClientCache<AuditResponse>(key);
+    if (cached) {
+      // A repeat run on the same inputs costs nothing and is instant.
+      const replay = markCached(cached.value);
+      setAudit(replay);
+      setTelemetry(replay.telemetry);
+      setBusy(null);
+      setStep(2);
+      return;
+    }
 
     try {
       const response = await fetch("/api/audit", {
@@ -92,7 +139,10 @@ export function RedteamApp() {
         return;
       }
 
-      setAudit(payload as AuditResponse);
+      const fresh = payload as AuditResponse;
+      writeClientCache(key, fresh);
+      setAudit(fresh);
+      setTelemetry(fresh.telemetry);
       setStep(2);
     } catch {
       setError("Could not reach the audit endpoint. Check your connection.");
@@ -126,7 +176,18 @@ export function RedteamApp() {
         return;
       }
 
-      setBrief(payload as BriefResponse);
+      const fresh = payload as BriefResponse;
+      writeClientCache(
+        await cacheKey(
+          "brief",
+          thesis,
+          normalizeForHash(notes),
+          JSON.stringify(decisionList),
+        ),
+        fresh,
+      );
+      setBrief(fresh);
+      setTelemetry(fresh.telemetry);
       setFinishedAt(Date.now());
       setStep(4);
     } catch {
@@ -249,6 +310,8 @@ export function RedteamApp() {
           </div>
         ) : null}
       </main>
+
+      <TelemetryHud telemetry={telemetry} />
 
       <CitationDrawer
         quoteId={activeQuoteId}
