@@ -14,8 +14,13 @@ import { scanPii, type PiiFinding } from "@/lib/pii";
  * again on the server to re-verify citations against the same input.
  */
 
-export const MAX_QUOTES = 180;
-export const MAX_WORDS = 2800;
+export const MAX_QUOTES = 160;
+/**
+ * Sized so one full run fits the 6,500-token target: ~1,500 words of notes
+ * (~2,000 tokens) plus the thesis and prompt scaffolding lands inside the
+ * 2,400-token Stage 1 input budget. Larger dumps are cut with a visible notice.
+ */
+export const MAX_WORDS = 1500;
 /** Fragments shorter than this get folded into the previous quote. */
 export const MIN_CHUNK_WORDS = 12;
 /** Long paragraphs are split at sentence boundaries around this length. */
