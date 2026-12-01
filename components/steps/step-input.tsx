@@ -1,0 +1,213 @@
+"use client";
+
+import { useMemo, useRef } from "react";
+import { ArrowRight, FileText, Loader2, Upload } from "lucide-react";
+import { SAMPLE_DATASETS } from "@/data/samples";
+import { MAX_WORDS } from "@/lib/agent/stage0-index";
+import { anonymizeText, scanPii } from "@/lib/pii";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+
+interface StepInputProps {
+  thesis: string;
+  notes: string;
+  sampleId: string | null;
+  busy: boolean;
+  error: string | null;
+  onThesis: (value: string) => void;
+  onNotes: (value: string) => void;
+  onSample: (id: string) => void;
+  onRun: () => void;
+}
+
+export function StepInput({
+  thesis,
+  notes,
+  sampleId,
+  busy,
+  error,
+  onThesis,
+  onNotes,
+  onSample,
+  onRun,
+}: StepInputProps) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const pii = useMemo(() => scanPii(notes), [notes]);
+  const words = useMemo(
+    () => (notes.trim() ? notes.trim().split(/\s+/).length : 0),
+    [notes],
+  );
+  const overBudget = words > MAX_WORDS;
+  const canRun = thesis.trim().length >= 20 && notes.trim().length >= 80 && !busy;
+
+  async function handleFile(file: File | undefined) {
+    if (!file) return;
+    const text = await file.text();
+    onNotes(text);
+  }
+
+  return (
+    <div className="space-y-8">
+      <section aria-labelledby="thesis-heading">
+        <div className="flex items-baseline justify-between">
+          <h2
+            id="thesis-heading"
+            className="font-[family-name:var(--font-display)] text-2xl tracking-tight"
+          >
+            What are you about to build?
+          </h2>
+          <span className="label-eyebrow">{thesis.trim().length} / 20 min</span>
+        </div>
+        <p className="mt-1 max-w-2xl text-sm text-[color:var(--color-ink-soft)]">
+          One paragraph: the target user, the problem, the solution and what you
+          intend to charge. This is the claim the audit will attack.
+        </p>
+        <Textarea
+          className="mt-3 min-h-[92px] font-[family-name:var(--font-sans)] text-[15px]"
+          placeholder="We are building a ... for ... because ... We plan to charge ..."
+          value={thesis}
+          onChange={(event) => onThesis(event.target.value)}
+          aria-label="Startup thesis"
+        />
+      </section>
+
+      <section aria-labelledby="notes-heading">
+        <div className="flex items-baseline justify-between">
+          <h2
+            id="notes-heading"
+            className="font-[family-name:var(--font-display)] text-2xl tracking-tight"
+          >
+            Paste your discovery notes
+          </h2>
+          <span className="label-eyebrow">
+            {words} words · cap {MAX_WORDS}
+          </span>
+        </div>
+        <p className="mt-1 max-w-2xl text-sm text-[color:var(--color-ink-soft)]">
+          Raw interviews, survey responses or forum threads. Every line becomes a
+          numbered quote the agent must cite.
+        </p>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {SAMPLE_DATASETS.map((sample) => (
+            <button
+              key={sample.id}
+              type="button"
+              onClick={() => onSample(sample.id)}
+              className={cn(
+                "border p-4 text-left transition-colors",
+                sampleId === sample.id
+                  ? "border-[color:var(--color-ink)] bg-[color:var(--color-paper-raised)]"
+                  : "border-[color:var(--color-rule)] hover:border-[color:var(--color-rule-strong)] hover:bg-white",
+              )}
+              aria-pressed={sampleId === sample.id}
+            >
+              <span className="flex items-center gap-2 font-[family-name:var(--font-mono)] text-[10px] tracking-[0.12em] uppercase text-[color:var(--color-ink-faint)]">
+                <FileText size={12} />
+                synthetic · {sample.interviewCount} interviews
+              </span>
+              <span className="mt-1.5 block text-sm font-medium">
+                {sample.title}
+              </span>
+              <span className="mt-1 block text-xs leading-relaxed text-[color:var(--color-ink-soft)]">
+                {sample.subtitle}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button
+            variant="quiet"
+            size="sm"
+            type="button"
+            onClick={() => fileRef.current?.click()}
+          >
+            <Upload size={13} /> Upload .txt or .md
+          </Button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".txt,.md,text/plain,text/markdown"
+            className="sr-only"
+            onChange={(event) => void handleFile(event.target.files?.[0])}
+          />
+          <span className="text-xs text-[color:var(--color-ink-faint)]">
+            or paste below
+          </span>
+        </div>
+
+        <Textarea
+          className="mt-3 min-h-[220px]"
+          placeholder={"Amara: We use one Google Sheet, updated by hand after every session.\nTunde: The sheet breaks whenever the class list changes..."}
+          value={notes}
+          onChange={(event) => onNotes(event.target.value)}
+          aria-label="Discovery notes"
+        />
+
+        {overBudget ? (
+          <p className="mt-2 border-l-2 border-[color:var(--color-warn)] bg-[color:var(--color-warn-soft)] px-3 py-2 text-xs text-[color:var(--color-warn)]">
+            {words - MAX_WORDS} words over the free-tier ceiling. The tail of your
+            notes will be omitted — the audit will say exactly how many quotes
+            were dropped rather than silently shrinking your evidence.
+          </p>
+        ) : null}
+
+        {pii.length > 0 ? (
+          <div className="mt-2 border-l-2 border-[color:var(--color-warn)] bg-[color:var(--color-warn-soft)] px-3 py-2">
+            <p className="text-xs font-medium text-[color:var(--color-warn)]">
+              {pii.length} possible personal identifier
+              {pii.length === 1 ? "" : "s"} detected. This text is sent to a
+              third-party free tier that may log prompts.
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {pii.slice(0, 4).map((finding, index) => (
+                <li
+                  key={`${finding.type}-${index}`}
+                  className="font-[family-name:var(--font-mono)] text-[11px] text-[color:var(--color-ink-soft)]"
+                >
+                  line {finding.line} · {finding.type} · {finding.masked}
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              className="mt-1.5 text-[11px] font-medium text-[color:var(--color-accent)] underline underline-offset-2"
+              onClick={() => onNotes(anonymizeText(notes).text)}
+            >
+              Anonymize before sending
+            </button>
+          </div>
+        ) : null}
+      </section>
+
+      {error ? (
+        <p
+          role="alert"
+          className="border-l-2 border-[color:var(--color-accent)] bg-[color:var(--color-accent-soft)] px-3 py-2 text-sm text-[color:var(--color-accent)]"
+        >
+          {error}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--color-rule)] pt-5">
+        <p className="max-w-md text-xs leading-relaxed text-[color:var(--color-ink-faint)]">
+          Stage 0 runs entirely in your browser: quotes are numbered locally
+          before anything is sent. Nothing is stored server-side.
+        </p>
+        <Button size="lg" onClick={onRun} disabled={!canRun}>
+          {busy ? (
+            <>
+              <Loader2 size={15} className="animate-spin" /> Audit running…
+            </>
+          ) : (
+            <>
+              Run the audit <ArrowRight size={15} />
+            </>
+          )}
+        </Button>
+      </div>
+    </div>
+  );
+}
