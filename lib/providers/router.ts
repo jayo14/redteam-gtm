@@ -87,14 +87,18 @@ export function defaultProviders(
       id: "google-ai-studio",
       label: "Google AI Studio (free)",
       apiKey: env.GOOGLE_AI_API_KEY,
+      // Gemini 2.5-era IDs were retired on 1 Dec 2026 and now auto-route to a
+      // different model, so a fresh free-tier key would 404 or silently change
+      // behaviour. Pin the 3.x generation instead: reasoning gets the stronger
+      // Flash, fast extraction gets the Lite model that absorbs 429 cascades.
       models: {
         fast: modelList(env.GOOGLE_MODEL, [
-          "gemini-2.5-flash",
-          "gemini-2.0-flash",
+          "gemini-3.5-flash-lite",
+          "gemini-3.8-flash",
         ]),
         reasoning: modelList(env.GOOGLE_MODEL, [
-          "gemini-2.5-flash",
-          "gemini-2.5-pro",
+          "gemini-3.8-flash",
+          "gemini-3.5-flash-lite",
         ]),
       },
       call: (req, model, signal) =>

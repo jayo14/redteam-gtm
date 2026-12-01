@@ -13,6 +13,32 @@ import {
 
 const BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 
+/**
+ * Request body for `:generateContent`.
+ *
+ * Exported so the wire format is unit-testable without a network call. Two
+ * deliberate constraints, both from the Gemini 2.5 -> 3.x migration:
+ *
+ * - No `thinkingBudget` / `thinking_budget`. Those were removed from the 3.x
+ *   API and a stray one now yields a 400 that would cost us a fallback hop.
+ * - No `thinkingConfig` at all. We only ever need structured JSON, so letting
+ *   the model spend output tokens on reasoning would eat the per-run budget
+ *   for no gain. Add `thinkingLevel` here only if a stage explicitly asks.
+ */
+export function buildGooglePayload(req: LLMRequest) {
+  return {
+    systemInstruction: { parts: [{ text: req.system }] },
+    contents: [{ role: "user", parts: [{ text: req.user }] }],
+    generationConfig: {
+      temperature: req.temperature ?? 0,
+      maxOutputTokens: req.maxOutputTokens,
+      // Required: Stage 1/2/4 all parse JSON, and unconstrained output is the
+      // main cause of repair round-trips (i.e. doubled token spend).
+      responseMimeType: "application/json" as const,
+    },
+  };
+}
+
 export async function callGoogle(
   req: LLMRequest,
   model: string,
@@ -42,15 +68,7 @@ export async function callGoogle(
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey,
         },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: req.system }] },
-          contents: [{ role: "user", parts: [{ text: req.user }] }],
-          generationConfig: {
-            temperature: req.temperature ?? 0,
-            maxOutputTokens: req.maxOutputTokens,
-            responseMimeType: "application/json",
-          },
-        }),
+        body: JSON.stringify(buildGooglePayload(req)),
       },
     );
   } catch (error) {
