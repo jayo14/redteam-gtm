@@ -9,6 +9,8 @@ import {
 } from "@/lib/schemas/decisions";
 import { CitationDrawer } from "@/components/citation-drawer";
 import { StepAudit } from "@/components/steps/step-audit";
+import { StepBrief } from "@/components/steps/step-brief";
+import { StepCheckpoint } from "@/components/steps/step-checkpoint";
 import { StepInput } from "@/components/steps/step-input";
 import { StepperRail, type StepId } from "@/components/stepper-rail";
 
@@ -197,20 +199,42 @@ export function RedteamApp() {
           />
         ) : null}
 
-        {step > 2 ? (
-          <section className="border border-dashed border-[color:var(--color-rule-strong)] px-6 py-16 text-center">
-            <p className="label-eyebrow">Step {step}</p>
-            <p className="mt-2 font-[family-name:var(--font-display)] text-xl">
-              This panel is being built.
-            </p>
-            <button
-              type="button"
-              onClick={() => setStep(audit ? 2 : 1)}
-              className="mt-3 text-sm text-[color:var(--color-accent)] underline underline-offset-2"
-            >
-              Go back
-            </button>
-          </section>
+        {step === 3 && audit ? (
+          <StepCheckpoint
+            audit={audit}
+            decisions={decisions}
+            busy={busy === "brief"}
+            error={error}
+            onCite={setActiveQuoteId}
+            onDecision={(tensionId, patch) =>
+              setDecisions((current) => ({
+                ...current,
+                [tensionId]: {
+                  ...(current[tensionId] ?? {
+                    tensionId,
+                    selectedOptionId: "",
+                    founderRationale: "",
+                    disagreedWithAgent: false,
+                  }),
+                  ...patch,
+                },
+              }))
+            }
+            onGenerate={() => void runBrief()}
+          />
+        ) : null}
+
+        {step === 4 && audit && brief ? (
+          <StepBrief
+            thesis={thesis}
+            audit={audit}
+            brief={brief}
+            decisions={decisionList}
+            elapsedMs={
+              startedAt && finishedAt ? finishedAt - startedAt : null
+            }
+            onCite={setActiveQuoteId}
+          />
         ) : null}
 
         {brief || audit ? (
