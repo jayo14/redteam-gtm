@@ -14,16 +14,20 @@ export function DialogContent({
   children,
   title,
   description,
+  onKeyDown,
 }: {
   className?: string;
   children: React.ReactNode;
   title: string;
   description?: string;
+  /** Lets a caller wire arrow-key navigation inside the modal. */
+  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
 }) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[color:var(--color-ink)]/25 backdrop-blur-[1px]" />
       <DialogPrimitive.Content
+        onKeyDown={onKeyDown}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 w-[min(94vw,34rem)] -translate-x-1/2 -translate-y-1/2 border border-[color:var(--color-ink)] bg-[color:var(--color-paper)] p-6 shadow-[0_20px_60px_-24px_rgba(20,18,15,0.5)]",
           className,

@@ -317,6 +317,7 @@ export function RedteamApp() {
         quoteId={activeQuoteId}
         index={audit?.index ?? null}
         onClose={() => setActiveQuoteId(null)}
+        onNavigate={setActiveQuoteId}
       />
 
       <div className="sr-only" aria-live="polite">
