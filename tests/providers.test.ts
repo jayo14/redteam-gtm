@@ -4,8 +4,8 @@ import { buildGooglePayload } from "@/lib/providers/google";
 import { defaultProviders } from "@/lib/providers/router";
 import { ProviderError, classifyStatus } from "@/lib/providers/types";
 
-function google(env: NodeJS.ProcessEnv = {}) {
-  const provider = defaultProviders(env).find(
+function google(env: Record<string, string | undefined> = {}) {
+  const provider = defaultProviders(env as NodeJS.ProcessEnv).find(
     (candidate) => candidate.id === "google-ai-studio",
   );
   if (!provider) throw new Error("google provider missing from chain");
