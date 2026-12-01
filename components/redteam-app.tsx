@@ -7,6 +7,8 @@ import {
   checkpointProgress,
   type HumanCheckpointDecision,
 } from "@/lib/schemas/decisions";
+import { CitationDrawer } from "@/components/citation-drawer";
+import { StepAudit } from "@/components/steps/step-audit";
 import { StepInput } from "@/components/steps/step-input";
 import { StepperRail, type StepId } from "@/components/stepper-rail";
 
@@ -27,6 +29,7 @@ export function RedteamApp() {
   >({});
   const [busy, setBusy] = useState<"audit" | "brief" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [activeQuoteId, setActiveQuoteId] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
 
@@ -186,7 +189,15 @@ export function RedteamApp() {
           />
         ) : null}
 
-        {step > 1 ? (
+        {step === 2 && audit ? (
+          <StepAudit
+            audit={audit}
+            onCite={setActiveQuoteId}
+            onContinue={() => setStep(3)}
+          />
+        ) : null}
+
+        {step > 2 ? (
           <section className="border border-dashed border-[color:var(--color-rule-strong)] px-6 py-16 text-center">
             <p className="label-eyebrow">Step {step}</p>
             <p className="mt-2 font-[family-name:var(--font-display)] text-xl">
@@ -194,10 +205,10 @@ export function RedteamApp() {
             </p>
             <button
               type="button"
-              onClick={() => setStep(1)}
+              onClick={() => setStep(audit ? 2 : 1)}
               className="mt-3 text-sm text-[color:var(--color-accent)] underline underline-offset-2"
             >
-              Back to input
+              Go back
             </button>
           </section>
         ) : null}
@@ -214,6 +225,12 @@ export function RedteamApp() {
           </div>
         ) : null}
       </main>
+
+      <CitationDrawer
+        quoteId={activeQuoteId}
+        index={audit?.index ?? null}
+        onClose={() => setActiveQuoteId(null)}
+      />
 
       <div className="sr-only" aria-live="polite">
         {progress.resolved} of {progress.total} tensions resolved.

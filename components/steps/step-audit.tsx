@@ -1,0 +1,230 @@
+"use client";
+
+import { AlertTriangle, ArrowRight, Quote } from "lucide-react";
+import { CitationPill } from "@/components/citation-text";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { AuditResponse } from "@/lib/schemas/api";
+import {
+  SIGNAL_CATEGORIES,
+  type SignalCategory,
+} from "@/lib/schemas/quotes";
+import { SIGNAL_LABELS } from "@/lib/schemas/signals";
+import { BIAS_ALERT_LABELS } from "@/lib/schemas/tensions";
+import { cn } from "@/lib/utils";
+
+const CATEGORY_STYLES: Record<SignalCategory, string> = {
+  REAL_PAIN: "text-[color:var(--color-signal-pain)] border-[color:var(--color-signal-pain)]",
+  WTP_SIGNAL: "text-[color:var(--color-signal-wtp)] border-[color:var(--color-signal-wtp)]",
+  EXISTING_WORKAROUND:
+    "text-[color:var(--color-signal-workaround)] border-[color:var(--color-signal-workaround)]",
+  POLITE_FLATTERY:
+    "text-[color:var(--color-signal-flattery)] border-[color:var(--color-signal-flattery)]",
+};
+
+const RISK_STYLES: Record<string, string> = {
+  LOW: "border-[color:var(--color-ok)] text-[color:var(--color-ok)]",
+  MEDIUM: "border-[color:var(--color-warn)] text-[color:var(--color-warn)]",
+  HIGH: "border-[color:var(--color-accent)] text-[color:var(--color-accent)]",
+};
+
+export function StepAudit({
+  audit,
+  onCite,
+  onContinue,
+}: {
+  audit: AuditResponse;
+  onCite: (id: string) => void;
+  onContinue: () => void;
+}) {
+  const { stage1, stage2, index, diagnostics } = audit;
+
+  const grouped = SIGNAL_CATEGORIES.map((category) => ({
+    category,
+    items: stage1.signals.filter((signal) => signal.category === category),
+  }));
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="label-eyebrow">Stage 02 · Adversarial audit</p>
+          <h2 className="mt-1 font-[family-name:var(--font-display)] text-3xl tracking-tight">
+            What your notes actually say
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm text-[color:var(--color-ink-soft)]">
+            {index.quotes.length} quotes indexed. Every line below points back to
+            the raw words — click any{" "}
+            <span className="font-[family-name:var(--font-mono)] text-xs">
+              Q-XX
+            </span>{" "}
+            to check the context yourself.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="label-eyebrow">thesis risk</span>
+          <Badge className={cn("px-2 py-1 text-xs", RISK_STYLES[stage2.riskScore])}>
+            {stage2.riskScore}
+          </Badge>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {grouped.map(({ category, items }) => (
+          <div
+            key={category}
+            className="border border-[color:var(--color-rule)] bg-[color:var(--color-paper-raised)] px-3 py-2.5"
+          >
+            <p className="font-[family-name:var(--font-display)] text-2xl leading-none">
+              {items.length}
+            </p>
+            <p
+              className={cn(
+                "mt-1.5 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.1em]",
+                CATEGORY_STYLES[category].split(" ")[0],
+              )}
+            >
+              {SIGNAL_LABELS[category]}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <div className="border-l-2 border-[color:var(--color-rule-strong)] pl-4">
+        <p className="label-eyebrow">Risk reasoning</p>
+        <p className="mt-1 text-sm leading-relaxed text-[color:var(--color-ink-soft)]">
+          {stage2.riskReasoning}
+        </p>
+      </div>
+
+      {stage2.selectionBiasWarning ? (
+        <div className="flex gap-3 border-l-2 border-[color:var(--color-warn)] bg-[color:var(--color-warn-soft)] px-4 py-3">
+          <AlertTriangle
+            size={16}
+            className="mt-0.5 shrink-0 text-[color:var(--color-warn)]"
+          />
+          <p className="text-sm leading-relaxed text-[color:var(--color-warn)]">
+            <strong className="font-semibold">Selection bias warning.</strong>{" "}
+            These notes carry little disconfirming evidence. The agent cannot
+            invent the customers you did not interview — treat this audit as a
+            floor, not a verdict.
+          </p>
+        </div>
+      ) : null}
+
+      {stage2.biasAlerts.length > 0 ? (
+        <section aria-labelledby="bias-heading" className="space-y-3">
+          <h3 id="bias-heading" className="label-eyebrow">
+            Bias alerts ({stage2.biasAlerts.length})
+          </h3>
+          <div className="grid gap-3 md:grid-cols-2">
+            {stage2.biasAlerts.map((alert, i) => (
+              <Card key={`${alert.type}-${i}`}>
+                <CardContent className="pt-4">
+                  <Badge className="border-[color:var(--color-accent)] text-[color:var(--color-accent)]">
+                    {BIAS_ALERT_LABELS[alert.type]}
+                  </Badge>
+                  <p className="mt-2 text-sm leading-relaxed">{alert.claim}</p>
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {alert.quoteIds.map((id) => (
+                      <CitationPill key={id} id={id} onCite={onCite} />
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <section aria-labelledby="signals-heading" className="space-y-3">
+        <h3 id="signals-heading" className="label-eyebrow">
+          Classified evidence
+        </h3>
+        <div className="grid gap-3 md:grid-cols-2">
+          {grouped
+            .filter((group) => group.items.length > 0)
+            .map((group) => (
+              <Card key={group.category}>
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex items-center justify-between text-base">
+                    {SIGNAL_LABELS[group.category]}
+                    <span className="font-[family-name:var(--font-mono)] text-[10px] text-[color:var(--color-ink-faint)]">
+                      {group.items.length}
+                    </span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2.5">
+                  {group.items.slice(0, 6).map((signal) => (
+                    <div
+                      key={signal.quoteId}
+                      className="flex items-start gap-2 border-t border-[color:var(--color-rule)] pt-2 first:border-0 first:pt-0"
+                    >
+                      <CitationPill id={signal.quoteId} onCite={onCite} />
+                      <p className="flex-1 text-[13px] leading-snug">
+                        {signal.summary}
+                      </p>
+                      <span className="font-[family-name:var(--font-mono)] text-[9px] uppercase text-[color:var(--color-ink-faint)]">
+                        {signal.confidence[0]}
+                      </span>
+                    </div>
+                  ))}
+                  {group.items.length > 6 ? (
+                    <p className="text-[11px] text-[color:var(--color-ink-faint)]">
+                      +{group.items.length - 6} more
+                    </p>
+                  ) : null}
+                </CardContent>
+              </Card>
+            ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="tensions-heading" className="space-y-3">
+        <h3 id="tensions-heading" className="label-eyebrow">
+          Three tensions the evidence created
+        </h3>
+        <ul className="divide-y divide-[color:var(--color-rule)] border border-[color:var(--color-rule)] bg-[color:var(--color-paper-raised)]">
+          {stage2.tensions.map((tension) => (
+            <li key={tension.id} className="flex items-start gap-3 px-4 py-3">
+              <span className="mt-0.5 font-[family-name:var(--font-mono)] text-[10px] text-[color:var(--color-ink-faint)]">
+                {tension.id}
+              </span>
+              <div className="flex-1">
+                <p className="text-sm font-medium">{tension.title}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-[color:var(--color-ink-soft)]">
+                  {tension.disconfirmingEvidence}
+                </p>
+              </div>
+              <Quote size={13} className="mt-1 shrink-0 text-[color:var(--color-ink-faint)]" />
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-[color:var(--color-ink-faint)]">
+          These are not questions for the model to answer. You answer them.
+        </p>
+      </section>
+
+      {diagnostics.notes.length > 0 || diagnostics.droppedQuotes > 0 ? (
+        <section className="border border-[color:var(--color-rule)] bg-[color:var(--color-paper-raised)] px-4 py-3">
+          <p className="label-eyebrow">Run diagnostics</p>
+          <ul className="mt-1.5 space-y-1 text-xs leading-relaxed text-[color:var(--color-ink-soft)]">
+            {diagnostics.droppedReason ? (
+              <li>{diagnostics.droppedReason}</li>
+            ) : null}
+            {diagnostics.notes.map((note, i) => (
+              <li key={i}>{note}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <div className="flex justify-end border-t border-[color:var(--color-rule)] pt-5">
+        <Button size="lg" onClick={onContinue}>
+          Resolve the tensions <ArrowRight size={15} />
+        </Button>
+      </div>
+    </div>
+  );
+}
