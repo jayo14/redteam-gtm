@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-import { ArrowRight, FileText, Loader2, Upload } from "lucide-react";
+import { ArrowRight, FileText, Loader2, Sparkles, Upload } from "lucide-react";
 import { SAMPLE_DATASETS } from "@/data/samples";
-import { MAX_WORDS } from "@/lib/agent/stage0-index";
-import { anonymizeText, scanPii } from "@/lib/pii";
+import { MAX_QUOTES, MAX_WORDS, indexDiscoveryNotes } from "@/lib/agent/stage0-index";
+import { anonymizeText } from "@/lib/pii";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,12 +33,20 @@ export function StepInput({
   onRun,
 }: StepInputProps) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const pii = useMemo(() => scanPii(notes), [notes]);
+  // Runs the real Stage 0 splitter in the browser, on every keystroke. This is
+  // the same pure function the server re-runs, so the preview cannot drift from
+  // what the audit will actually cite — and it costs zero tokens to show.
+  const stage0 = useMemo(() => indexDiscoveryNotes(notes), [notes]);
+  const pii = stage0.pii;
   const words = useMemo(
     () => (notes.trim() ? notes.trim().split(/\s+/).length : 0),
     [notes],
   );
   const overBudget = words > MAX_WORDS;
+  const quotes = notes.trim() ? stage0.index.quotes.length : 0;
+  const keptWords = stage0.index.wordCount;
+  const dropped = stage0.index.droppedCount;
+  const wordFill = Math.min(100, Math.round((keptWords / MAX_WORDS) * 100));
   const canRun = thesis.trim().length >= 20 && notes.trim().length >= 80 && !busy;
 
   async function handleFile(file: File | undefined) {
@@ -89,7 +97,11 @@ export function StepInput({
           numbered quote the agent must cite.
         </p>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <p className="mt-3 flex items-center gap-2 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.12em] text-[color:var(--color-ink-faint)]">
+          <Sparkles size={12} /> New here? One click fills both fields
+        </p>
+
+        <div className="mt-2 grid gap-3 sm:grid-cols-2">
           {SAMPLE_DATASETS.map((sample) => (
             <button
               key={sample.id}
@@ -145,6 +157,52 @@ export function StepInput({
           onChange={(event) => onNotes(event.target.value)}
           aria-label="Discovery notes"
         />
+
+        <div className="mt-2 border border-[color:var(--color-rule)] bg-[color:var(--color-paper-raised)] px-3 py-2.5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-[family-name:var(--font-mono)] text-[10px] tracking-[0.06em] text-[color:var(--color-ink-soft)]">
+            <span className="uppercase text-[color:var(--color-ink-faint)]">
+              Stage 0 preview · local
+            </span>
+            <span>
+              <span className="text-[color:var(--color-ink)]">{quotes}</span>{" "}
+              quote{quotes === 1 ? "" : "s"} indexed
+              <span className="text-[color:var(--color-ink-faint)]">
+                {" "}
+                (max {MAX_QUOTES})
+              </span>
+            </span>
+            <span>
+              <span className="text-[color:var(--color-ink)]">{keptWords}</span>{" "}
+              / {MAX_WORDS} words kept
+            </span>
+            <span className="text-[color:var(--color-ok)]">0 tokens spent</span>
+          </div>
+          <div
+            className="mt-2 h-1 w-full bg-[color:var(--color-rule)]"
+            role="progressbar"
+            aria-label="Word budget used"
+            aria-valuemin={0}
+            aria-valuemax={MAX_WORDS}
+            aria-valuenow={Math.min(keptWords, MAX_WORDS)}
+          >
+            <div
+              className={cn(
+                "h-full transition-[width] duration-200",
+                dropped > 0
+                  ? "bg-[color:var(--color-warn)]"
+                  : "bg-[color:var(--color-ink)]",
+              )}
+              style={{ width: `${wordFill}%` }}
+            />
+          </div>
+          {dropped > 0 ? (
+            <p className="mt-1.5 text-[11px] leading-relaxed text-[color:var(--color-warn)]">
+              {dropped} tail quote{dropped === 1 ? "" : "s"} will be left out
+              to stay inside the free-tier ceiling — the audit states this
+              explicitly rather than shrinking your evidence silently.
+            </p>
+          ) : null}
+        </div>
 
         {overBudget ? (
           <p className="mt-2 border-l-2 border-[color:var(--color-warn)] bg-[color:var(--color-warn-soft)] px-3 py-2 text-xs text-[color:var(--color-warn)]">
