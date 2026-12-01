@@ -47,7 +47,22 @@ tensions, zero tokens, zero network calls. The UI labels that mode explicitly in
 the telemetry bar. This is the deliberately supported path, not an error state.
 
 `GET /api/health` reports which providers are configured and which model IDs
-will be attempted first.
+will be attempted first, without spending any quota.
+
+### Pre-demo verification
+
+```bash
+pnpm dev                        # or: pnpm build && pnpm start
+pnpm verify:demo                # add BASE_URL=https://… to hit a deployment
+```
+
+One command runs every compliance gate: a secret scan over `git ls-files`, a
+zero-token health probe, a full audit on a bundled dataset (grounding, exactly
+three tensions, `$0.00`), the hard gate rejecting a 19-character rationale with
+`422`, an override whose rationale survives verbatim into the decision log, and a
+final assertion that the whole run stays under 6,500 tokens. It prints the
+telemetry table used in the AI Disclosure Statement, and exits non-zero on the
+first failure so it can gate a deploy.
 
 ---
 
@@ -148,7 +163,7 @@ never cached, so a real outage is never replayed as if it were a normal result.
 ## Testing
 
 ```bash
-pnpm test        # 93 unit tests: indexer, gate, JSON repair, citations, router, fallback
+pnpm test        # 101 unit tests: indexer, gate, JSON repair, citations, providers, fallback
 pnpm typecheck   # strict TypeScript
 pnpm build       # production build
 ```
@@ -157,6 +172,11 @@ The gate is tested against its exact failure modes: a 19-character rationale is
 rejected, whitespace padding does not count toward the minimum, an override
 without an explanation is rejected, and a decision for an unknown tension is
 rejected.
+
+Provider tests pin the wire format: no retired Gemini 2.5 IDs, no
+`thinkingBudget`/`thinkingConfig` in the request body, `responseMimeType`
+`application/json`, and `RESOURCE_EXHAUSTED` classified as a provider-level stop
+rather than a retry.
 
 ---
 
