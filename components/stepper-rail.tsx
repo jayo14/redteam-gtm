@@ -34,7 +34,7 @@ export function StepperRail({ current, completed, onNavigate }: StepperRailProps
                 disabled={locked}
                 aria-current={isCurrent ? "step" : undefined}
                 className={cn(
-                  "group flex w-full flex-col gap-0.5 px-4 py-3 text-left transition-colors",
+                  "group flex w-full flex-col gap-0.5 px-3 py-2.5 text-left transition-colors sm:px-4 sm:py-3",
                   isCurrent && "bg-[color:var(--color-ink)] text-[color:var(--color-paper)]",
                   !isCurrent && !locked &&
                     "hover:bg-[color:var(--color-paper-raised)]",
@@ -58,7 +58,9 @@ export function StepperRail({ current, completed, onNavigate }: StepperRailProps
                 </span>
                 <span
                   className={cn(
-                    "text-xs",
+                    // Hints are the first thing to go on a phone: four columns
+                    // of wrapped text turn the rail into a wall.
+                    "hidden text-xs sm:block",
                     isCurrent
                       ? "text-[color:var(--color-paper)]"
                       : "text-[color:var(--color-ink-soft)]",
