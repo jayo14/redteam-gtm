@@ -7,6 +7,7 @@ import {
   checkpointProgress,
   type HumanCheckpointDecision,
 } from "@/lib/schemas/decisions";
+import { AiDisclosure } from "@/components/ai-disclosure";
 import { CitationDrawer } from "@/components/citation-drawer";
 import { TelemetryHud } from "@/components/telemetry-hud";
 import {
@@ -220,12 +221,11 @@ export function RedteamApp() {
             and you decide the strategy — not the model.
           </p>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-col items-start gap-2 sm:items-end">
           <p className="text-right font-[family-name:var(--font-mono)] text-[10px] leading-relaxed tracking-[0.1em] uppercase text-[color:var(--color-ink-faint)]">
-            free tier only
-            <br />
-            no login · no cost
+            free tier only · no login · $0.00
           </p>
+          <AiDisclosure />
         </div>
       </header>
 
