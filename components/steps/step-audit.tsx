@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, ArrowRight, Quote } from "lucide-react";
+import { AlertTriangle, ArrowRight } from "lucide-react";
 import { CitationPill } from "@/components/citation-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,24 +24,39 @@ const CATEGORY_STYLES: Record<SignalCategory, string> = {
     "text-[color:var(--color-signal-flattery)] border-[color:var(--color-signal-flattery)]",
 };
 
-const RISK_STYLES: Record<string, string> = {
-  LOW: "border-[color:var(--color-ok)] text-[color:var(--color-ok)]",
-  MEDIUM: "border-[color:var(--color-warn)] text-[color:var(--color-warn)]",
-  HIGH: "border-[color:var(--color-accent)] text-[color:var(--color-accent)]",
+const VERDICT: Record<string, { headline: string; tone: string; bar: string }> = {
+  HIGH: {
+    headline: "The evidence does not yet support your thesis.",
+    tone: "text-[color:var(--color-accent)]",
+    bar: "bg-[color:var(--color-accent)]",
+  },
+  MEDIUM: {
+    headline: "Plausible, but unproven where it matters.",
+    tone: "text-[color:var(--color-warn)]",
+    bar: "bg-[color:var(--color-warn)]",
+  },
+  LOW: {
+    headline: "No major red flags. Check the sample isn't one-sided.",
+    tone: "text-[color:var(--color-ok)]",
+    bar: "bg-[color:var(--color-ok)]",
+  },
 };
 
 export function StepAudit({
   audit,
+  confidenceBefore,
   onCite,
   onContinue,
 }: {
   audit: AuditResponse;
+  confidenceBefore: number | null;
   onCite: (id: string) => void;
   onContinue: () => void;
 }) {
-  const { stage1, stage2, index, diagnostics } = audit;
+  const { stage1, stage2, index, diagnostics, telemetry } = audit;
   const [filter, setFilter] = useState<SignalCategory | "ALL">("ALL");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const verdict = VERDICT[stage2.riskScore];
 
   const grouped = SIGNAL_CATEGORIES.map((category) => ({
     category,
@@ -51,66 +66,94 @@ export function StepAudit({
     (group) =>
       group.items.length > 0 && (filter === "ALL" || group.category === filter),
   );
+  const total = Math.max(1, stage1.signals.length);
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="label-eyebrow">Stage 02 · Adversarial audit</p>
-          <h2 className="mt-1 font-[family-name:var(--font-display)] text-3xl tracking-tight">
-            What your notes actually say
-          </h2>
-          <p className="mt-1 max-w-2xl text-sm text-[color:var(--color-ink-soft)]">
-            {index.quotes.length} quotes indexed. Every line below points back to
-            the raw words — click any{" "}
-            <span className="font-[family-name:var(--font-mono)] text-xs">
-              Q-XX
-            </span>{" "}
-            to check the context yourself.
-          </p>
+    <div className="space-y-10">
+      {telemetry.degraded ? (
+        <div className="border-l-2 border-[color:var(--color-warn)] bg-[color:var(--color-warn-soft)] px-4 py-3 text-sm leading-relaxed text-[color:var(--color-warn)]">
+          <strong className="font-semibold">Offline engine.</strong> This audit
+          was produced by keyword rules, not a language model (0 tokens). It is
+          deliberately cautious and never rates a thesis LOW. Add a free Groq
+          or Google key for model-written analysis.
+          <details className="mt-1 text-xs">
+            <summary className="cursor-pointer underline underline-offset-2">
+              Why
+            </summary>
+            <ul className="mt-1 space-y-0.5">
+              {diagnostics.notes.map((note, i) => (
+                <li key={i}>{note}</li>
+              ))}
+            </ul>
+          </details>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="label-eyebrow">thesis risk</span>
-          <Badge className={cn("px-2 py-1 text-xs", RISK_STYLES[stage2.riskScore])}>
-            {stage2.riskScore}
-          </Badge>
-        </div>
-      </div>
+      ) : null}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {grouped.map(({ category, items }) => (
-          <div
-            key={category}
-            className="border border-[color:var(--color-rule)] bg-[color:var(--color-paper-raised)] px-3 py-2.5"
-          >
-            <p className="font-[family-name:var(--font-display)] text-2xl leading-none">
-              {items.length}
-            </p>
-            <p
-              className={cn(
-                "mt-1.5 font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.1em]",
-                CATEGORY_STYLES[category].split(" ")[0],
-              )}
+      <section aria-labelledby="verdict-heading" className="border border-[color:var(--color-ink)] bg-[color:var(--color-paper-raised)]">
+        <div className="grid gap-6 p-6 md:grid-cols-[1fr_auto] md:items-start">
+          <div>
+            <p className="label-eyebrow">The verdict · {index.quotes.length} quotes read</p>
+            <h2
+              id="verdict-heading"
+              className="mt-2 font-[family-name:var(--font-display)] text-3xl leading-tight tracking-tight md:text-4xl"
             >
-              {SIGNAL_LABELS[category]}
+              {verdict.headline}
+            </h2>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[color:var(--color-ink-soft)]">
+              {stage2.riskReasoning}
             </p>
           </div>
-        ))}
-      </div>
+          <div className="md:text-right">
+            <p className="label-eyebrow">thesis risk</p>
+            <p className={cn("font-[family-name:var(--font-display)] text-5xl leading-none", verdict.tone)}>
+              {stage2.riskScore}
+            </p>
+            {confidenceBefore !== null ? (
+              <p className="mt-3 max-w-[16rem] text-xs leading-relaxed text-[color:var(--color-ink-soft)] md:ml-auto">
+                Going in, you were{" "}
+                <strong className="text-[color:var(--color-ink)]">
+                  {confidenceBefore}/5
+                </strong>{" "}
+                sure people would pay.
+              </p>
+            ) : null}
+          </div>
+        </div>
 
-      <div className="border-l-2 border-[color:var(--color-rule-strong)] pl-4">
-        <p className="label-eyebrow">Risk reasoning</p>
-        <p className="mt-1 text-sm leading-relaxed text-[color:var(--color-ink-soft)]">
-          {stage2.riskReasoning}
-        </p>
-      </div>
+        <div className="border-t border-[color:var(--color-rule)] px-6 py-4">
+          <div className="flex h-2 w-full overflow-hidden bg-[color:var(--color-rule)]" role="img" aria-label="Share of each evidence type">
+            {grouped.map(({ category, items }) => (
+              <span
+                key={category}
+                style={{ width: `${(items.length / total) * 100}%` }}
+                className={cn(
+                  "h-full",
+                  category === "REAL_PAIN" && "bg-[color:var(--color-signal-pain)]",
+                  category === "WTP_SIGNAL" && "bg-[color:var(--color-signal-wtp)]",
+                  category === "EXISTING_WORKAROUND" && "bg-[color:var(--color-signal-workaround)]",
+                  category === "POLITE_FLATTERY" && "bg-[color:var(--color-signal-flattery)]",
+                )}
+              />
+            ))}
+          </div>
+          <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1">
+            {grouped.map(({ category, items }) => (
+              <li key={category} className="flex items-baseline gap-1.5">
+                <span className={cn("font-[family-name:var(--font-display)] text-xl", CATEGORY_STYLES[category].split(" ")[0])}>
+                  {items.length}
+                </span>
+                <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.1em] text-[color:var(--color-ink-faint)]">
+                  {SIGNAL_LABELS[category]}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
 
       {stage2.selectionBiasWarning ? (
         <div className="flex gap-3 border-l-2 border-[color:var(--color-warn)] bg-[color:var(--color-warn-soft)] px-4 py-3">
-          <AlertTriangle
-            size={16}
-            className="mt-0.5 shrink-0 text-[color:var(--color-warn)]"
-          />
+          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-[color:var(--color-warn)]" />
           <p className="text-sm leading-relaxed text-[color:var(--color-warn)]">
             <strong className="font-semibold">Selection bias warning.</strong>{" "}
             These notes carry little disconfirming evidence. The agent cannot
@@ -120,6 +163,64 @@ export function StepAudit({
         </div>
       ) : null}
 
+      <section aria-labelledby="tensions-heading" className="space-y-4">
+        <div>
+          <p className="label-eyebrow">What happens next</p>
+          <h3 id="tensions-heading" className="mt-1 font-[family-name:var(--font-display)] text-2xl tracking-tight">
+            Three calls only you can make
+          </h3>
+          <p className="mt-1 max-w-2xl text-sm text-[color:var(--color-ink-soft)]">
+            Each is a real fork in your strategy, backed by quotes on both sides.
+            Open the quotes, then decide in the next step.
+          </p>
+        </div>
+        <ol className="grid gap-3 md:grid-cols-3">
+          {stage2.tensions.map((tension, i) => (
+            <li key={tension.id} className="flex flex-col border border-[color:var(--color-rule-strong)] bg-[color:var(--color-paper-raised)] p-4">
+              <span className="font-[family-name:var(--font-display)] text-3xl leading-none text-[color:var(--color-accent)]">
+                {i + 1}
+              </span>
+              <p className="mt-2 text-[15px] font-medium leading-snug">{tension.title}</p>
+              <p className="mt-1.5 flex-1 text-xs leading-relaxed text-[color:var(--color-ink-soft)]">
+                {tension.disconfirmingEvidence}
+              </p>
+              <div className="mt-3 space-y-1.5 border-t border-[color:var(--color-rule)] pt-2.5">
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="w-[4.5rem] font-[family-name:var(--font-mono)] text-[9px] uppercase tracking-[0.08em] text-[color:var(--color-signal-wtp)]">
+                    for you
+                  </span>
+                  {tension.supportingQuoteIds.map((id) => (
+                    <CitationPill key={id} id={id} onCite={onCite} />
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="w-[4.5rem] font-[family-name:var(--font-mono)] text-[9px] uppercase tracking-[0.08em] text-[color:var(--color-accent)]">
+                    against you
+                  </span>
+                  {tension.contradictingQuoteIds.map((id) => (
+                    <CitationPill key={id} id={id} onCite={onCite} />
+                  ))}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <div className="flex justify-end">
+          <Button size="lg" onClick={onContinue}>
+            Make the 3 calls <ArrowRight size={15} />
+          </Button>
+        </div>
+      </section>
+
+      <details className="group border-t border-[color:var(--color-rule)] pt-5">
+        <summary className="flex cursor-pointer list-none items-center justify-between">
+          <span className="label-eyebrow">
+            Show the evidence behind the verdict · {stage1.signals.length} classified quotes · {stage2.biasAlerts.length} bias alert{stage2.biasAlerts.length === 1 ? "" : "s"}
+          </span>
+          <span className="font-[family-name:var(--font-mono)] text-xs text-[color:var(--color-ink-faint)] group-open:hidden">+</span>
+          <span className="hidden font-[family-name:var(--font-mono)] text-xs text-[color:var(--color-ink-faint)] group-open:inline">−</span>
+        </summary>
+        <div className="mt-6 space-y-8">
       {stage2.biasAlerts.length > 0 ? (
         <section aria-labelledby="bias-heading" className="space-y-3">
           <h3 id="bias-heading" className="label-eyebrow">
@@ -144,7 +245,6 @@ export function StepAudit({
           </div>
         </section>
       ) : null}
-
       <section aria-labelledby="signals-heading" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="signals-heading" className="label-eyebrow">
@@ -229,64 +329,8 @@ export function StepAudit({
         </div>
       </section>
 
-      <section aria-labelledby="tensions-heading" className="space-y-3">
-        <h3 id="tensions-heading" className="label-eyebrow">
-          Three tensions the evidence created
-        </h3>
-        <ul className="divide-y divide-[color:var(--color-rule)] border border-[color:var(--color-rule)] bg-[color:var(--color-paper-raised)]">
-          {stage2.tensions.map((tension) => (
-            <li key={tension.id} className="flex items-start gap-3 px-4 py-3">
-              <span className="mt-0.5 font-[family-name:var(--font-mono)] text-[10px] text-[color:var(--color-ink-faint)]">
-                {tension.id}
-              </span>
-              <div className="flex-1">
-                <p className="text-sm font-medium">{tension.title}</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-[color:var(--color-ink-soft)]">
-                  {tension.disconfirmingEvidence}
-                </p>
-                <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                  <span className="font-[family-name:var(--font-mono)] text-[9px] uppercase tracking-[0.08em] text-[color:var(--color-ink-faint)]">
-                    supports
-                  </span>
-                  {tension.supportingQuoteIds.map((id) => (
-                    <CitationPill key={id} id={id} onCite={onCite} />
-                  ))}
-                  <span className="ml-1.5 font-[family-name:var(--font-mono)] text-[9px] uppercase tracking-[0.08em] text-[color:var(--color-ink-faint)]">
-                    contradicts
-                  </span>
-                  {tension.contradictingQuoteIds.map((id) => (
-                    <CitationPill key={id} id={id} onCite={onCite} />
-                  ))}
-                </div>
-              </div>
-              <Quote size={13} className="mt-1 shrink-0 text-[color:var(--color-ink-faint)]" />
-            </li>
-          ))}
-        </ul>
-        <p className="text-xs text-[color:var(--color-ink-faint)]">
-          These are not questions for the model to answer. You answer them.
-        </p>
-      </section>
-
-      {diagnostics.notes.length > 0 || diagnostics.droppedQuotes > 0 ? (
-        <section className="border border-[color:var(--color-rule)] bg-[color:var(--color-paper-raised)] px-4 py-3">
-          <p className="label-eyebrow">Run diagnostics</p>
-          <ul className="mt-1.5 space-y-1 text-xs leading-relaxed text-[color:var(--color-ink-soft)]">
-            {diagnostics.droppedReason ? (
-              <li>{diagnostics.droppedReason}</li>
-            ) : null}
-            {diagnostics.notes.map((note, i) => (
-              <li key={i}>{note}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <div className="flex justify-end border-t border-[color:var(--color-rule)] pt-5">
-        <Button size="lg" onClick={onContinue}>
-          Resolve the tensions <ArrowRight size={15} />
-        </Button>
-      </div>
+        </div>
+      </details>
     </div>
   );
 }
