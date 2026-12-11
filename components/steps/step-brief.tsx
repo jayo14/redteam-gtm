@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { AuditResponse, BriefResponse } from "@/lib/schemas/api";
 import type { HumanCheckpointDecision } from "@/lib/schemas/decisions";
+import { MANUAL_BASELINE_MINUTES, confidenceShift, formatDuration, type TimeLedger } from "@/lib/ledger";
 import { briefToJson, briefToMarkdown, downloadFile, exportFilename } from "@/lib/export";
 
 interface StepBriefProps {
@@ -14,6 +15,9 @@ interface StepBriefProps {
   brief: BriefResponse;
   decisions: HumanCheckpointDecision[];
   elapsedMs: number | null;
+  ledger: TimeLedger | null;
+  confidenceBefore: number | null;
+  confidenceAfter: number | null;
   onCite: (id: string) => void;
 }
 
@@ -23,13 +27,17 @@ export function StepBrief({
   brief,
   decisions,
   elapsedMs,
+  ledger,
+  confidenceBefore,
+  confidenceAfter,
   onCite,
 }: StepBriefProps) {
+  const shift = confidenceShift(confidenceBefore, confidenceAfter);
   const result = brief.brief;
   const degraded = brief.telemetry.degraded;
 
   function handleExport(kind: "md" | "json") {
-    const input = { thesis, audit, decisions, brief, elapsedMs };
+    const input = { thesis, audit, decisions, brief, elapsedMs, ledger, confidenceBefore, confidenceAfter };
     if (kind === "md") {
       downloadFile(exportFilename("md"), briefToMarkdown(input), "text/markdown");
     } else {
@@ -63,6 +71,35 @@ export function StepBrief({
           </Button>
         </div>
       </div>
+
+      {ledger || shift ? (
+        <section aria-labelledby="proof-heading" className="grid gap-px border border-[color:var(--color-ink)] bg-[color:var(--color-ink)] md:grid-cols-2">
+          {shift ? (
+            <div className="bg-[color:var(--color-paper-raised)] p-5">
+              <p id="proof-heading" className="label-eyebrow">Your judgment, measured</p>
+              <p className="mt-2 font-[family-name:var(--font-display)] text-4xl leading-none">
+                {shift.before}/5 <span className="text-[color:var(--color-accent)]">→</span> {shift.after}/5
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-[color:var(--color-ink-soft)]">{shift.summary}</p>
+            </div>
+          ) : null}
+          {ledger ? (
+            <div className="bg-[color:var(--color-paper-raised)] p-5">
+              <p className="label-eyebrow">Time ledger · this run</p>
+              <p className="mt-2 font-[family-name:var(--font-display)] text-4xl leading-none">
+                {formatDuration(ledger.totalMs)}
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-[color:var(--color-ink-soft)]">
+                Agent compute {formatDuration(ledger.agentMs)} · your judgment {formatDuration(ledger.humanMs)}.
+                Measured from &ldquo;Run the audit&rdquo; to this brief; pasting notes is not counted.
+                {MANUAL_BASELINE_MINUTES !== null
+                  ? ` Manual baseline for this dataset: ${MANUAL_BASELINE_MINUTES} min.`
+                  : ""}
+              </p>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {degraded ? (
         <p className="border-l-2 border-[color:var(--color-warn)] bg-[color:var(--color-warn-soft)] px-3 py-2 text-xs leading-relaxed text-[color:var(--color-warn)]">

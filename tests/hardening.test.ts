@@ -81,3 +81,18 @@ describe("negated payment", () => {
     expect(classifyQuote("We pay 12 dollars a month for a check-in tool.").category).toBe("WTP_SIGNAL");
   });
 });
+
+import { buildLedger, confidenceShift, formatDuration } from "@/lib/ledger";
+describe("ledger", () => {
+  it("splits agent and human time and never exceeds the total", () => {
+    const l = buildLedger({ startedAt: 1000, finishedAt: 61_000, agentMs: 9_000 })!;
+    expect(l).toEqual({ totalMs: 60_000, agentMs: 9_000, humanMs: 51_000 });
+    expect(buildLedger({ startedAt: 1000, finishedAt: 2000, agentMs: 99_999 })!.humanMs).toBe(0);
+    expect(buildLedger({ startedAt: null, finishedAt: 2000, agentMs: 0 })).toBeNull();
+  });
+  it("reports confidence movement and formats durations", () => {
+    expect(confidenceShift(4, 2)?.delta).toBe(-2);
+    expect(confidenceShift(null, 2)).toBeNull();
+    expect(formatDuration(95_000)).toBe("1 min 35s");
+  });
+});
