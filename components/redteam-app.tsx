@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSample } from "@/data/samples";
 import type { AuditResponse, BriefResponse, ApiError } from "@/lib/schemas/api";
 import {
@@ -81,6 +81,11 @@ export function RedteamApp() {
   const [confidenceBefore, setConfidenceBefore] = useState<number | null>(null);
   const [confidenceAfter, setConfidenceAfter] = useState<number | null>(null);
   const [agentMs, setAgentMs] = useState(0);
+
+  // Each step is a new screen: always start it at the top.
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [step]);
 
   const decisionList = useMemo(
     () => Object.values(decisions),
