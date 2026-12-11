@@ -22,6 +22,15 @@ import { StepBrief } from "@/components/steps/step-brief";
 import { StepCheckpoint } from "@/components/steps/step-checkpoint";
 import { StepInput } from "@/components/steps/step-input";
 import { StepperRail, type StepId } from "@/components/stepper-rail";
+import { Wordmark } from "@/components/brand/logo";
+import { buildLedger } from "@/lib/ledger";
+
+const STEP_GUIDE: Record<StepId, string> = {
+  1: "Start here. Pick a sample or paste your notes, tell us how sure you are, then run the audit.",
+  2: "Read the verdict, then open the quotes behind the three calls you must make.",
+  3: "Your turn. The brief is locked until you decide all three, in your own words.",
+  4: "Done. Check each claim against its quote, then export the brief.",
+};
 
 /**
  * Replays a cached response as a genuine 0-token run: no calls, no tokens,
@@ -69,6 +78,9 @@ export function RedteamApp() {
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [finishedAt, setFinishedAt] = useState<number | null>(null);
   const [telemetry, setTelemetry] = useState<RunTelemetry | null>(null);
+  const [confidenceBefore, setConfidenceBefore] = useState<number | null>(null);
+  const [confidenceAfter, setConfidenceAfter] = useState<number | null>(null);
+  const [agentMs, setAgentMs] = useState(0);
 
   const decisionList = useMemo(
     () => Object.values(decisions),
@@ -108,6 +120,9 @@ export function RedteamApp() {
     setTelemetry(null);
     setStartedAt(Date.now());
     setFinishedAt(null);
+    setAgentMs(0);
+    setConfidenceAfter(null);
+    const requestedAt = Date.now();
 
     const key = await cacheKey("audit", thesis, normalizeForHash(notes));
     const cached = readClientCache<AuditResponse>(key);
@@ -141,6 +156,7 @@ export function RedteamApp() {
       }
 
       const fresh = payload as AuditResponse;
+      setAgentMs(Date.now() - requestedAt);
       writeClientCache(key, fresh);
       setAudit(fresh);
       setTelemetry(fresh.telemetry);
@@ -156,6 +172,7 @@ export function RedteamApp() {
     if (!audit || !progress.canProceed) return;
     setBusy("brief");
     setError(null);
+    const requestedAt = Date.now();
 
     try {
       const response = await fetch("/api/brief", {
@@ -189,6 +206,7 @@ export function RedteamApp() {
       );
       setBrief(fresh);
       setTelemetry(fresh.telemetry);
+      setAgentMs((current) => current + (Date.now() - requestedAt));
       setFinishedAt(Date.now());
       setStep(4);
     } catch {
@@ -206,24 +224,18 @@ export function RedteamApp() {
     setError(null);
     setStartedAt(null);
     setFinishedAt(null);
+    setConfidenceBefore(null);
+    setConfidenceAfter(null);
+    setAgentMs(0);
   }, []);
 
   return (
     <div className="min-h-dvh">
-      <header className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-3 px-6 pt-8 pb-5">
-        <div>
-          <p className="label-eyebrow">HETIC 2026 · AI Agents for Founders</p>
-          <h1 className="mt-1.5 font-[family-name:var(--font-display)] text-4xl leading-none tracking-tight">
-            RedTeam GTM
-          </h1>
-          <p className="mt-1.5 max-w-xl text-sm text-[color:var(--color-ink-soft)]">
-            Adversarial customer discovery audit. Every claim cites a raw quote,
-            and you decide the strategy — not the model.
-          </p>
-        </div>
-        <div className="flex flex-col items-start gap-2 sm:items-end">
-          <p className="text-right font-[family-name:var(--font-mono)] text-[10px] leading-relaxed tracking-[0.1em] uppercase text-[color:var(--color-ink-faint)]">
-            free tier only · no login · $0.00
+      <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 pt-6 pb-5">
+        <Wordmark />
+        <div className="flex flex-col items-start gap-1.5 sm:items-end">
+          <p className="font-[family-name:var(--font-mono)] text-[10px] leading-relaxed tracking-[0.1em] uppercase text-[color:var(--color-ink-faint)]">
+            HETIC 2026 · free tier only · no login · $0.00
           </p>
           <AiDisclosure />
         </div>
@@ -231,7 +243,17 @@ export function RedteamApp() {
 
       <StepperRail current={step} completed={completed} onNavigate={setStep} />
 
-      <main className="mx-auto max-w-6xl px-6 py-8 pb-28">
+      <p
+        className="mx-auto max-w-6xl px-6 pt-4 text-sm text-[color:var(--color-ink-soft)]"
+        aria-live="polite"
+      >
+        <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.14em] text-[color:var(--color-accent)]">
+          Step {step} of 4 ·{" "}
+        </span>
+        {STEP_GUIDE[step]}
+      </p>
+
+      <main className="mx-auto max-w-6xl px-6 py-6 pb-28">
         {step === 1 ? (
           <StepInput
             thesis={thesis}
@@ -239,6 +261,8 @@ export function RedteamApp() {
             sampleId={sampleId}
             busy={busy === "audit"}
             error={error}
+            confidenceBefore={confidenceBefore}
+            onConfidence={setConfidenceBefore}
             onThesis={(value) => {
               setThesis(value);
               setSampleId(null);
@@ -255,6 +279,7 @@ export function RedteamApp() {
         {step === 2 && audit ? (
           <StepAudit
             audit={audit}
+            confidenceBefore={confidenceBefore}
             onCite={setActiveQuoteId}
             onContinue={() => setStep(3)}
           />
@@ -264,6 +289,9 @@ export function RedteamApp() {
           <StepCheckpoint
             audit={audit}
             decisions={decisions}
+            confidenceBefore={confidenceBefore}
+            confidenceAfter={confidenceAfter}
+            onConfidenceAfter={setConfidenceAfter}
             busy={busy === "brief"}
             error={error}
             onCite={setActiveQuoteId}
@@ -294,6 +322,9 @@ export function RedteamApp() {
             elapsedMs={
               startedAt && finishedAt ? finishedAt - startedAt : null
             }
+            ledger={buildLedger({ startedAt, finishedAt, agentMs })}
+            confidenceBefore={confidenceBefore}
+            confidenceAfter={confidenceAfter}
             onCite={setActiveQuoteId}
           />
         ) : null}
