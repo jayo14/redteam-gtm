@@ -6,6 +6,7 @@ import { CitationPill } from "@/components/citation-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { ConfidencePicker } from "@/components/confidence-picker";
 import type { AuditResponse } from "@/lib/schemas/api";
 import {
   MIN_CORRECTION_CHARS,
@@ -20,6 +21,9 @@ import { cn } from "@/lib/utils";
 interface StepCheckpointProps {
   audit: AuditResponse;
   decisions: Record<string, HumanCheckpointDecision>;
+  confidenceBefore: number | null;
+  confidenceAfter: number | null;
+  onConfidenceAfter: (value: number) => void;
   busy: boolean;
   error: string | null;
   onDecision: (tensionId: string, patch: Partial<HumanCheckpointDecision>) => void;
@@ -39,6 +43,9 @@ function emptyDecision(tensionId: string): HumanCheckpointDecision {
 export function StepCheckpoint({
   audit,
   decisions,
+  confidenceBefore,
+  confidenceAfter,
+  onConfidenceAfter,
   busy,
   error,
   onDecision,
@@ -311,6 +318,19 @@ export function StepCheckpoint({
         })}
       </ol>
 
+      <section className="border border-[color:var(--color-rule-strong)] bg-[color:var(--color-paper-raised)] p-5">
+        <ConfidencePicker
+          value={confidenceAfter}
+          onChange={onConfidenceAfter}
+          legend="Now that you have seen the evidence: how sure are you that people will pay?"
+          hint={
+            confidenceBefore !== null
+              ? `Before the audit you said ${confidenceBefore}/5. Be honest; the brief records the change.`
+              : undefined
+          }
+        />
+      </section>
+
       {error ? (
         <p
           role="alert"
@@ -323,17 +343,17 @@ export function StepCheckpoint({
       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[color:var(--color-rule)] pt-5">
         <p className="flex max-w-md items-start gap-2 text-xs leading-relaxed text-[color:var(--color-ink-faint)]">
           <Lock size={13} className="mt-0.5 shrink-0" />
-          The brief is locked until all three rationales are written. This is
+          The brief is locked until all three rationales are written and you re-rate your confidence. This is
           enforced by the API too, not just this button.
         </p>
         <Button
           size="lg"
           onClick={onGenerate}
-          disabled={busy || !validation.ok}
+          disabled={busy || !validation.ok || confidenceAfter === null}
           title={
-            validation.ok
+            validation.ok && confidenceAfter !== null
               ? undefined
-              : "Resolve all three tensions to unlock the brief."
+              : "Resolve all three tensions and re-rate your confidence to unlock the brief."
           }
         >
           {busy ? (

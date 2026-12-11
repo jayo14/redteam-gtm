@@ -8,6 +8,8 @@ import { anonymizeText } from "@/lib/pii";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { ConfidencePicker } from "@/components/confidence-picker";
+import { HowItWorks } from "@/components/how-it-works";
 
 interface StepInputProps {
   thesis: string;
@@ -15,6 +17,8 @@ interface StepInputProps {
   sampleId: string | null;
   busy: boolean;
   error: string | null;
+  confidenceBefore: number | null;
+  onConfidence: (value: number) => void;
   onThesis: (value: string) => void;
   onNotes: (value: string) => void;
   onSample: (id: string) => void;
@@ -27,6 +31,8 @@ export function StepInput({
   sampleId,
   busy,
   error,
+  confidenceBefore,
+  onConfidence,
   onThesis,
   onNotes,
   onSample,
@@ -47,7 +53,11 @@ export function StepInput({
   const keptWords = stage0.index.wordCount;
   const dropped = stage0.index.droppedCount;
   const wordFill = Math.min(100, Math.round((keptWords / MAX_WORDS) * 100));
-  const canRun = thesis.trim().length >= 20 && notes.trim().length >= 80 && !busy;
+  const canRun =
+    thesis.trim().length >= 20 &&
+    notes.trim().length >= 80 &&
+    confidenceBefore !== null &&
+    !busy;
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
@@ -57,6 +67,7 @@ export function StepInput({
 
   return (
     <div className="space-y-8">
+      <HowItWorks />
       <section aria-labelledby="thesis-heading">
         <div className="flex items-baseline justify-between">
           <h2
@@ -240,6 +251,15 @@ export function StepInput({
         ) : null}
       </section>
 
+      <section className="border border-[color:var(--color-rule-strong)] bg-[color:var(--color-paper-raised)] p-5">
+        <ConfidencePicker
+          value={confidenceBefore}
+          onChange={onConfidence}
+          legend="Before you see anything: how sure are you that people will pay for this?"
+          hint="Commit to a number first. We will show you what the evidence did to it."
+        />
+      </section>
+
       {error ? (
         <p
           role="alert"
@@ -254,6 +274,9 @@ export function StepInput({
           Stage 0 runs entirely in your browser: quotes are numbered locally
           before anything is sent. Nothing is stored server-side.
         </p>
+        {confidenceBefore === null ? (
+          <p className="text-xs text-[color:var(--color-accent)]">Rate your confidence to continue.</p>
+        ) : null}
         <Button size="lg" onClick={onRun} disabled={!canRun}>
           {busy ? (
             <>

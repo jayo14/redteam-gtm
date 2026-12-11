@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 import { verifyStage1, verifyStage2 } from "@/lib/agent/citations";
 import {
   buildDecisionLog,
@@ -25,6 +26,14 @@ export const maxDuration = 60;
  * re-verified, and the decision log is rebuilt from the founder's own words.
  */
 export async function POST(request: Request) {
+  const limit = checkRateLimit(`brief:${clientKey(request)}`);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: `Too many requests. Try again in ${limit.retryAfterSeconds}s.` },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();

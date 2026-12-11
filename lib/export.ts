@@ -1,6 +1,7 @@
 import type { AuditResponse, BriefResponse } from "@/lib/schemas/api";
 import type { HumanCheckpointDecision } from "@/lib/schemas/decisions";
 import { OVERRIDE_AGENT } from "@/lib/schemas/decisions";
+import { confidenceShift, formatDuration, type TimeLedger } from "@/lib/ledger";
 
 /**
  * Audit export.
@@ -16,6 +17,9 @@ export interface ExportInput {
   decisions: HumanCheckpointDecision[];
   brief: BriefResponse;
   elapsedMs: number | null;
+  ledger?: TimeLedger | null;
+  confidenceBefore?: number | null;
+  confidenceAfter?: number | null;
   generatedAt?: Date;
 }
 
@@ -51,6 +55,18 @@ export function briefToMarkdown(input: ExportInput): string {
     );
   }
   lines.push("");
+
+  const shift = confidenceShift(input.confidenceBefore ?? null, input.confidenceAfter ?? null);
+  if (shift || input.ledger) {
+    lines.push("## Judgment and time (measured in-app)");
+    if (shift) lines.push(`- Confidence that people will pay: ${shift.before}/5 before the audit, ${shift.after}/5 after.`);
+    if (input.ledger) {
+      lines.push(
+        `- Time: ${formatDuration(input.ledger.totalMs)} total — agent compute ${formatDuration(input.ledger.agentMs)}, human judgment ${formatDuration(input.ledger.humanMs)}.`,
+      );
+    }
+    lines.push("");
+  }
 
   lines.push("## Target wedge");
   lines.push(brief.brief.wedge);
@@ -166,6 +182,11 @@ export function briefToJson(input: ExportInput): string {
       generatedAt: (input.generatedAt ?? new Date()).toISOString(),
       thesis: input.thesis,
       elapsedMs: input.elapsedMs,
+      timeLedger: input.ledger ?? null,
+      confidence: {
+        before: input.confidenceBefore ?? null,
+        after: input.confidenceAfter ?? null,
+      },
       audit: {
         riskScore: input.audit.stage2.riskScore,
         riskReasoning: input.audit.stage2.riskReasoning,

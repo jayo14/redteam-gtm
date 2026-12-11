@@ -163,7 +163,7 @@ never cached, so a real outage is never replayed as if it were a normal result.
 ## Testing
 
 ```bash
-pnpm test        # 101 unit tests: indexer, gate, JSON repair, citations, providers, fallback
+pnpm test        # 105 unit tests: indexer, gate, JSON repair, citations, providers, fallback
 pnpm typecheck   # strict TypeScript
 pnpm build       # production build
 ```

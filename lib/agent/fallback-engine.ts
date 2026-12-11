@@ -90,6 +90,10 @@ export interface Classification {
   confidence: SignalItem["confidence"];
 }
 
+/** "nobody would pay", "I do not see who would pay": the opposite of intent. */
+const NEGATED_PAYMENT =
+  /\b(?:do(?:es)?\s?n[o']t|don'?t|doesn'?t|not|nobody|no one|never|won'?t|wouldn'?t|can'?t afford)\b[^.!?]{0,50}\b(?:pay|paying|budget|buy|afford|subscri\w*)/i;
+
 /** Classifies a single quote by weighted cue matches. Pure and total. */
 export function classifyQuote(text: string): Classification {
   const scores = new Map<SignalItem["category"], number>();
@@ -99,6 +103,8 @@ export function classifyQuote(text: string): Classification {
     for (const cue of CUES[category]) {
       if (cue.test(text)) hits += 1;
     }
+    // Negated payment talk is evidence AGAINST demand, never for it.
+    if (category === "WTP_SIGNAL" && NEGATED_PAYMENT.test(text)) hits = 0;
     // Money and hours are the strongest evidence a founder can get.
     if (category === "WTP_SIGNAL" && hits > 0 && /[$₦€£]|\bdollars?\b|\bnaira\b/i.test(text)) {
       hits += 1;
@@ -240,12 +246,13 @@ export function deterministicStage2(
     }
   }
 
+  // A keyword engine cannot tell who the buyer is, whether a past payment was
+  // renewed, or whether "pay" was negated in context. An adversarial auditor
+  // must not clear a thesis on that basis, so this engine never returns LOW.
   const riskScore: ThesisRisk =
     wtp.length === 0 || (flattery.length > 0 && flattery.length >= pain.length)
       ? "HIGH"
-      : wtp.length < Math.max(1, Math.ceil(pain.length / 2))
-        ? "MEDIUM"
-        : "LOW";
+      : "MEDIUM";
 
   const selectionBiasWarning = pain.length === 0 || wtp.length === 0;
 
@@ -254,7 +261,12 @@ export function deterministicStage2(
     id: "T-01",
     title: "Which segment do we build for first?",
     founderAssumption: firstWords(thesis, 22) || "The described user is the right first customer.",
-    disconfirmingEvidence: `Only ${wtp.length} quote(s) show any buying intent against ${pain.length} describing pain. Effort is being spent on people who have not shown they would pay.`,
+    disconfirmingEvidence:
+      wtp.length === 0
+        ? `${pain.length} quote(s) describe pain but none show buying intent. Nobody here has shown they would pay.`
+        : wtp.length < pain.length
+          ? `Only ${wtp.length} quote(s) show buying intent against ${pain.length} describing pain. Some of the people in pain have not shown they would pay.`
+          : `${wtp.length} quote(s) show buying intent against ${pain.length} describing pain. Check that the payers are the same people as the buyer you plan to sell to.`,
     supportingQuoteIds: painSupport,
     contradictingQuoteIds: opposing(painSupport, flattery, fallbackId),
     options: [
@@ -280,8 +292,11 @@ export function deterministicStage2(
   const tensionTwo: StrategicTension = {
     id: "T-02",
     title: "What are we actually displacing?",
-    founderAssumption: "The customer has no good option today.",
-    disconfirmingEvidence: `${workaround.length} quote(s) describe a free workaround already in use (sheets, manual habits, chat threads). Switching that costs effort even when it saves money.`,
+    founderAssumption: "Unstated in the thesis, but implied: customers have no adequate option today.",
+    disconfirmingEvidence:
+      workaround.length === 0
+        ? "No quote describes a current workaround. That is either a genuine gap or a question you never asked."
+        : `${workaround.length} quote(s) describe a free workaround already in use (sheets, manual habits, chat threads). Switching that costs effort even when it saves money.`,
     supportingQuoteIds: workSupport,
     contradictingQuoteIds: opposing(workSupport, wtp, fallbackId),
     options: [
@@ -307,8 +322,11 @@ export function deterministicStage2(
   const tensionThree: StrategicTension = {
     id: "T-03",
     title: "What do we refuse to build yet?",
-    founderAssumption: "Positive reactions mean people want these features.",
-    disconfirmingEvidence: `${flatterySupport.length} quote(s) are encouragement with no commitment attached. Building for praise is the most expensive mistake in early discovery.`,
+    founderAssumption: "Unstated in the thesis, but implied: positive reactions mean people want these features.",
+    disconfirmingEvidence:
+      flattery.length === 0
+        ? "No quote is pure encouragement. Still check every requested feature for a budget, a deadline or a commitment."
+        : `${flattery.length} quote(s) are encouragement with no commitment attached. Building for praise is the most expensive mistake in early discovery.`,
     supportingQuoteIds: flatterySupport,
     contradictingQuoteIds: opposing(flatterySupport, pain, fallbackId),
     options: [
@@ -332,7 +350,7 @@ export function deterministicStage2(
 
   return {
     riskScore,
-    riskReasoning: `Deterministic audit of ${index.quotes.length} quotes: ${pain.length} pain, ${wtp.length} payment, ${workaround.length} workaround, ${flattery.length} flattery. ${riskScore === "HIGH" ? "Payment evidence is too thin to treat the thesis as validated." : riskScore === "MEDIUM" ? "Some payment evidence exists, but nothing confirms the intended buyer." : "Payment evidence roughly matches the stated pain."}`,
+    riskReasoning: `Deterministic audit of ${index.quotes.length} quotes: ${pain.length} pain, ${wtp.length} payment, ${workaround.length} workaround, ${flattery.length} flattery. ${riskScore === "HIGH" ? "Payment evidence is too thin to treat the thesis as validated." : riskScore === "MEDIUM" ? "Payment words appear in the notes, but keyword rules cannot confirm who the buyer is or whether past spend was renewed. Verify each payment quote yourself." : ""}`,
     biasAlerts,
     selectionBiasWarning,
     tensions: [tensionOne, tensionTwo, tensionThree],
@@ -383,6 +401,10 @@ export function deterministicStage4(
   const wedgeLabel =
     wedgeTension && wedgeDecision ? optionLabel(wedgeTension, wedgeDecision) : "narrower segment";
 
+  const wedgeNote = wedgeDecision?.correctionNote?.trim();
+  const wedgeWords = (wedgeNote || wedgeDecision?.founderRationale.trim() || "").replace(/\s+/g, " ");
+  const founderVoice = wedgeWords ? ` Founder's reasoning: "${firstWords(wedgeWords, 22)}"` : "";
+
   const objectionSources: Array<{
     ids: string[];
     objection: string;
@@ -432,8 +454,8 @@ export function deterministicStage4(
   ];
 
   return {
-    wedge: `First wedge: ${wedgeLabel.toLowerCase()} — chosen by the founder after reviewing the evidence, not by the agent.`,
-    positioningStatement: `${firstWords(thesis, 26) || "A focused tool for the interviewed user."} RedTeam GTM's conclusion: the defensible first wedge is ${wedgeLabel.toLowerCase()}, because that is where the notes show ${pain.length > 0 ? "concrete, repeated cost" : "the clearest stated problem"} rather than encouragement. Lead with the single painful step (${firstWords(painQuote, 8) || "the manual work"}), not the full platform vision.`,
+    wedge: `Founder's call: ${wedgeLabel.toLowerCase()}.${founderVoice}`.slice(0, 220),
+    positioningStatement: `${firstWords(thesis, 26) || "A focused tool for the interviewed user."} Founder's decision on the first wedge: ${wedgeLabel.toLowerCase()}. The notes show ${pain.length > 0 ? "concrete, repeated cost" : "the clearest stated problem"} there, rather than encouragement. Lead with the single painful step (${firstWords(painQuote, 8) || "the manual work"}), not the full platform vision.`,
     topObjections,
     antiRoadmap: [
       {

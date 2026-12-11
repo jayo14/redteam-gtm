@@ -60,7 +60,11 @@ export async function runStructuredStage<T>(
   let lastFailure = "";
   let fallbackReason: string | undefined;
 
+  const startedAt = Date.now();
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    // A repair round-trip is a luxury; skip it once the stage has burned its
+    // time budget so the caller can fall back inside the serverless limit.
+    if (attempt > 0 && Date.now() - startedAt > 12_000) break;
     let routed;
     try {
       routed = await completeWithFallback(
