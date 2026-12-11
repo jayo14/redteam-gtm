@@ -22,6 +22,13 @@ import {
 
 export const PROVIDER_TIMEOUT_MS = 12_000;
 export const MAX_ATTEMPTS_PER_MODEL = 2;
+/**
+ * Wall-clock budget for one routed completion across ALL providers and models.
+ * Without it, a slow chain (3 providers x 2 models x 2 attempts x 12s) outlives
+ * the serverless limit and the judge sees a platform timeout instead of the
+ * deterministic fallback.
+ */
+export const ROUTE_DEADLINE_MS = 10_000;
 
 export interface RouteResult extends LLMResponse {
   /** How many HTTP attempts this stage cost (including failed ones). */
@@ -135,6 +142,8 @@ export function defaultProviders(
 
 export interface RouteOptions {
   timeoutMs?: number;
+  /** Total wall-clock budget for the whole provider chain. */
+  deadlineMs?: number;
   providers?: ProviderDescriptor[];
 }
 
@@ -170,6 +179,8 @@ export async function completeWithFallback(
   const providers = options.providers ?? defaultProviders();
   const timeoutMs = options.timeoutMs ?? PROVIDER_TIMEOUT_MS;
   const reasons: string[] = [];
+  const startedAt = Date.now();
+  const deadlineMs = options.deadlineMs ?? ROUTE_DEADLINE_MS;
   let calls = 0;
 
   for (const provider of providers) {
@@ -185,11 +196,16 @@ export async function completeWithFallback(
       if (providerExhausted) break;
 
       for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_MODEL; attempt += 1) {
+        const remaining = deadlineMs - (Date.now() - startedAt);
+        if (remaining < 1_000) {
+          reasons.push("deadline: route budget exhausted");
+          throw new NoProviderAvailable(reasons);
+        }
         calls += 1;
         try {
           const response = await withTimeout(
             (signal) => provider.call(req, model, signal),
-            timeoutMs,
+            Math.min(timeoutMs, remaining),
             provider.id,
             model,
           );

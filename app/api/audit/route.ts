@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkRateLimit, clientKey } from "@/lib/rate-limit";
 import { cacheKey, normalizeForHash, readServerCache, writeServerCache } from "@/lib/cache";
 import { indexDiscoveryNotes } from "@/lib/agent/stage0-index";
 import { runStage1 } from "@/lib/agent/stage1-extract";
@@ -29,6 +30,14 @@ export const maxDuration = 60;
  * own endpoint where the gate can be enforced on the server.
  */
 export async function POST(request: Request) {
+  const limit = checkRateLimit(`audit:${clientKey(request)}`);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: `Too many requests. Try again in ${limit.retryAfterSeconds}s.` },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
