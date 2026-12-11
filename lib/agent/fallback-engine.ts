@@ -90,6 +90,10 @@ export interface Classification {
   confidence: SignalItem["confidence"];
 }
 
+/** "nobody would pay", "I do not see who would pay": the opposite of intent. */
+const NEGATED_PAYMENT =
+  /\b(?:do(?:es)?\s?n[o']t|don'?t|doesn'?t|not|nobody|no one|never|won'?t|wouldn'?t|can'?t afford)\b[^.!?]{0,50}\b(?:pay|paying|budget|buy|afford|subscri\w*)/i;
+
 /** Classifies a single quote by weighted cue matches. Pure and total. */
 export function classifyQuote(text: string): Classification {
   const scores = new Map<SignalItem["category"], number>();
@@ -99,6 +103,8 @@ export function classifyQuote(text: string): Classification {
     for (const cue of CUES[category]) {
       if (cue.test(text)) hits += 1;
     }
+    // Negated payment talk is evidence AGAINST demand, never for it.
+    if (category === "WTP_SIGNAL" && NEGATED_PAYMENT.test(text)) hits = 0;
     // Money and hours are the strongest evidence a founder can get.
     if (category === "WTP_SIGNAL" && hits > 0 && /[$₦€£]|\bdollars?\b|\bnaira\b/i.test(text)) {
       hits += 1;
@@ -240,12 +246,13 @@ export function deterministicStage2(
     }
   }
 
+  // A keyword engine cannot tell who the buyer is, whether a past payment was
+  // renewed, or whether "pay" was negated in context. An adversarial auditor
+  // must not clear a thesis on that basis, so this engine never returns LOW.
   const riskScore: ThesisRisk =
     wtp.length === 0 || (flattery.length > 0 && flattery.length >= pain.length)
       ? "HIGH"
-      : wtp.length < Math.max(1, Math.ceil(pain.length / 2))
-        ? "MEDIUM"
-        : "LOW";
+      : "MEDIUM";
 
   const selectionBiasWarning = pain.length === 0 || wtp.length === 0;
 
@@ -343,7 +350,7 @@ export function deterministicStage2(
 
   return {
     riskScore,
-    riskReasoning: `Deterministic audit of ${index.quotes.length} quotes: ${pain.length} pain, ${wtp.length} payment, ${workaround.length} workaround, ${flattery.length} flattery. ${riskScore === "HIGH" ? "Payment evidence is too thin to treat the thesis as validated." : riskScore === "MEDIUM" ? "Some payment evidence exists, but nothing confirms the intended buyer." : "Payment evidence roughly matches the stated pain."}`,
+    riskReasoning: `Deterministic audit of ${index.quotes.length} quotes: ${pain.length} pain, ${wtp.length} payment, ${workaround.length} workaround, ${flattery.length} flattery. ${riskScore === "HIGH" ? "Payment evidence is too thin to treat the thesis as validated." : riskScore === "MEDIUM" ? "Payment words appear in the notes, but keyword rules cannot confirm who the buyer is or whether past spend was renewed. Verify each payment quote yourself." : ""}`,
     biasAlerts,
     selectionBiasWarning,
     tensions: [tensionOne, tensionTwo, tensionThree],

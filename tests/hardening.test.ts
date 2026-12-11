@@ -71,3 +71,13 @@ describe("fallback engine honesty", () => {
     expect(brief.wedge).toContain("Segment is lecturers");
   });
 });
+
+import { classifyQuote } from "@/lib/agent/fallback-engine";
+describe("negated payment", () => {
+  it("does not treat 'I do not see who would pay' as willingness to pay", () => {
+    expect(
+      classifyQuote("For us it sounds cool, but I do not see who would pay for it.").category,
+    ).not.toBe("WTP_SIGNAL");
+    expect(classifyQuote("We pay 12 dollars a month for a check-in tool.").category).toBe("WTP_SIGNAL");
+  });
+});
